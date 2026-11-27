@@ -42,6 +42,8 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{ou
 .chip small{font-weight:500;opacity:.8}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
 .scroll{overflow-x:auto}
+tr.grp td{background:var(--bg);padding:14px 10px 8px;border-bottom:2px solid var(--line);font-size:15px}
+@media(max-width:600px){.stack tr.grp{display:block}.stack tr.grp td{padding-inline-start:0}.stack tr.grp td::before{content:none}}
 table{width:100%;border-collapse:collapse;background:var(--card)}
 th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
 th{font:600 14px Barlow,sans-serif;color:var(--mut);background:var(--card);position:sticky;top:0}
@@ -86,8 +88,8 @@ table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 </head>
 <body>
 <header>
-  <div class="brand"><img id="logo" alt="Logotipo do agrupamento" hidden><h1>Anuidades · Agrupamento 997 Azueira</h1></div>
-  <p>Validação dos pagamentos de censos e atividades</p>
+  <div class="brand"><img id="logo" alt="Logotipo do agrupamento" hidden><h1 id="hTitulo">Anuidades · Agrupamento 997 Azueira</h1></div>
+  <p id="hSub">Validação dos pagamentos de censos e atividades</p>
   <nav>
     <a href="#elementos" data-v="elementos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.8 3.4-6 6.5-6s5.7 2.2 6.5 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14c2.8 0 4.8 1.9 5.5 5"/></svg>Elementos por secção</a>
     <a href="#pagamentos" data-v="pagamentos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/></svg>Listagem geral de pagamentos</a>
@@ -157,7 +159,13 @@ table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-bl
   </section>
 
   <section class="card adm" id="marca" style="margin-top:16px">
-    <h2 style="font-size:26px">Logotipo</h2>
+    <h2 style="font-size:26px">Cabeçalho e logotipo</h2>
+    <form class="row" id="formHead" style="margin:10px 0 14px">
+      <input class="grow" id="inTitulo" maxlength="120" placeholder="Título da aplicação" aria-label="Título">
+      <input class="grow" id="inSub" maxlength="200" placeholder="Subtítulo" aria-label="Subtítulo">
+      <button class="pri" type="submit">Guardar cabeçalho</button>
+      <button type="button" id="headReset">Repor original</button>
+    </form>
     <p class="status" style="margin:4px 0 12px">Aparece no cabeçalho e no ecrã de entrada. Use PNG ou JPG; a imagem é reduzida automaticamente.</p>
     <div class="row" style="margin:0">
       <img id="logoPrev" alt="" hidden style="max-height:64px;max-width:160px;background:#fff;border-radius:8px;padding:4px;border:1px solid var(--line)">
@@ -215,6 +223,8 @@ const secsOf=p=>p.seccoes||(p.seccao?[p.seccao]:[]);
 const slots=p=>Math.max(1,(p.valor>=2*QUOTA&&Math.abs(p.valor/QUOTA-Math.round(p.valor/QUOTA))<1e-9)?Math.round(p.valor/QUOTA):1,ids(p).length);
 const done=p=>ids(p).filter(Boolean).length;
 const namesOf=p=>ids(p).map(i=>(elById(i)||{}).nome).filter(Boolean);
+const catKey=c=>norm(c)||'~';
+const catCmp=(a,b)=>{const x=catKey(a),y=catKey(b);return x===y?0:x==='~'?1:y==='~'?-1:x.localeCompare(y,'pt')};
 const paidMap=()=>{const m={};for(const p of S.pay){if(p.ref!=='censos')continue;const l=ids(p).filter(Boolean);for(const i of l)(m[i]=m[i]||[]).push({...p,valor:p.valor/l.length})}return m};
 const elById=id=>S.el.find(e=>e.id===id);
 
@@ -226,8 +236,12 @@ function renderEl(){
   const q=norm($('qEl').value),f=$('fEl').value;
   const order=Object.fromEntries(SECS.map((s,i)=>[s.k,i]));
   const rows=S.el.filter(e=>(!S.sec||e.seccao===S.sec)&&(!q||norm(e.nome+' '+e.categoria).includes(q))&&(!f||(f==='pago')===!!pm[e.id]))
-    .sort((a,b)=>(order[a.seccao]-order[b.seccao])||a.nome.localeCompare(b.nome,'pt'));
-  $('tEl').innerHTML=rows.length?rows.map(e=>{const p=pm[e.id];return `<tr><td><b>${esc(e.nome)}</b></td><td>${esc(e.categoria)}</td><td><span class="sec ${esc(e.seccao)}">${esc(e.seccao)}</span></td>
+    .sort((a,b)=>(order[a.seccao]-order[b.seccao])||catCmp(a.categoria,b.categoria)||a.nome.localeCompare(b.nome,'pt'));
+  let lastG=null;const pmc=pm;
+  $('tEl').innerHTML=rows.length?rows.map(e=>{const p=pm[e.id];const g=e.seccao+'|'+catKey(e.categoria);let head='';
+    if(g!==lastG){lastG=g;const grp=rows.filter(x=>x.seccao===e.seccao&&catKey(x.categoria)===catKey(e.categoria));const pg=grp.filter(x=>pmc[x.id]).length;
+      head=`<tr class="grp"><td colspan="6"><span class="sec ${esc(e.seccao)}">${esc(e.seccao)}</span> ${esc(secName(e.seccao))} · <b>${esc(e.categoria||'Sem categoria')}</b> <span class="status">${grp.length} elementos · ${pg} pagos</span></td></tr>`}
+    return head+`<tr><td><b>${esc(e.nome)}</b></td><td>${esc(e.categoria)}</td><td><span class="sec ${esc(e.seccao)}">${esc(e.seccao)}</span></td>
     <td>${p?'<span class="tag pago">Pago</span>':'<span class="tag porpagar">Por pagar</span>'}</td>
     <td class="nw">${p?esc(dPT(p[0].data))+' · '+eur(p.reduce((t,x)=>t+x.valor,0)):''}</td>
     <td><button class="x" data-del-el="${e.id}" aria-label="Apagar ${esc(e.nome)}">Apagar</button></td></tr>`}).join('')
@@ -397,13 +411,20 @@ $('formAc').addEventListener('submit',e=>{e.preventDefault();const m=$('acEmail'
 $('acList').addEventListener('click',e=>{const b=e.target.closest('[data-ac]');if(b)setAc(acEmails.filter(x=>x!==b.dataset.ac))});
 
 /* logotipo */
+const DEF_T='Anuidades · Agrupamento 997 Azueira',DEF_S='Validação dos pagamentos de censos e atividades';
+function showHead(t,sub){$('hTitulo').textContent=t||DEF_T;$('hSub').textContent=sub||DEF_S;document.title=t||'Anuidades 997 Azueira';
+  if(document.activeElement!==$('inTitulo'))$('inTitulo').value=t||DEF_T;if(document.activeElement!==$('inSub'))$('inSub').value=sub||DEF_S}
+$('formHead').addEventListener('submit',async e=>{e.preventDefault();if(!S.admin)return;
+  const titulo=$('inTitulo').value.trim()||DEF_T,subtitulo=$('inSub').value.trim();
+  try{await setDoc(doc(fdb,'config','marca'),{titulo,subtitulo},{merge:true});note('Cabeçalho atualizado.')}catch(err){note(err&&err.code==='permission-denied'?'Só o administrador pode mudar o cabeçalho.':failMsg(err),1)}});
+$('headReset').addEventListener('click',async()=>{if(!S.admin)return;try{await setDoc(doc(fdb,'config','marca'),{titulo:DEF_T,subtitulo:DEF_S},{merge:true});note('Cabeçalho reposto.')}catch(err){note(failMsg(err),1)}});
 function showLogo(src){for(const id of ['logo','logoGate','logoPrev']){const i=$(id);if(src){i.src=src;i.hidden=false}else{i.removeAttribute('src');i.hidden=true}}}
 function shrink(file){return new Promise((res,rej)=>{const r=new FileReader();r.onerror=()=>rej(new Error('não foi possível ler a imagem'));r.onload=()=>{const img=new Image();img.onerror=()=>rej(new Error('formato de imagem inválido'));
   img.onload=()=>{const max=320,k=Math.min(1,max/Math.max(img.naturalWidth||max,img.naturalHeight||max));const c=document.createElement('canvas');c.width=Math.max(1,Math.round((img.naturalWidth||max)*k));c.height=Math.max(1,Math.round((img.naturalHeight||max)*k));
    c.getContext('2d').drawImage(img,0,0,c.width,c.height);let u=c.toDataURL('image/png');if(u.length>300000)u=c.toDataURL('image/jpeg',.85);res(u)};img.src=r.result};r.readAsDataURL(file)})}
 $('logoFile').addEventListener('change',async ev=>{const f=ev.target.files[0];ev.target.value='';if(!f||!S.admin)return;
-  try{const logo=await shrink(f);await setDoc(doc(fdb,'config','marca'),{logo});note('Logotipo atualizado.')}catch(err){note(err&&err.code==='permission-denied'?'Só o administrador pode mudar o logotipo.':'Não foi possível guardar o logotipo: '+(err.message||err),1)}});
-$('logoDel').addEventListener('click',async()=>{if(!S.admin)return;try{await deleteDoc(doc(fdb,'config','marca'));note('Logotipo removido.')}catch(err){note(failMsg(err),1)}});
+  try{const logo=await shrink(f);await setDoc(doc(fdb,'config','marca'),{logo},{merge:true});note('Logotipo atualizado.')}catch(err){note(err&&err.code==='permission-denied'?'Só o administrador pode mudar o logotipo.':'Não foi possível guardar o logotipo: '+(err.message||err),1)}});
+$('logoDel').addEventListener('click',async()=>{if(!S.admin)return;try{await setDoc(doc(fdb,'config','marca'),{logo:''},{merge:true});note('Logotipo removido.')}catch(err){note(failMsg(err),1)}});
 
 function lock(msg){document.body.classList.add('locked');if(msg)$('gateMsg').innerHTML=msg}
 function stop(){unsubs.forEach(u=>u());unsubs=[];S.el=[];S.pay=[];S.act=[];renderAll()}
@@ -422,7 +443,7 @@ async function start(user){
 if(!configured){lock('Falta colar a configuração do Firebase no ficheiro index.html (passo 5 do guia).');$('btnLogin').hidden=true;$('status').textContent=''}
 else{
   const app=initializeApp(firebaseConfig);auth=getAuth(app);fdb=initializeFirestore(app,{ignoreUndefinedProperties:true});
-  onSnapshot(doc(fdb,'config','marca'),d=>showLogo(d.exists()?d.data().logo:''),()=>{});
+  onSnapshot(doc(fdb,'config','marca'),d=>{const m=d.exists()?d.data():{};showLogo(m.logo||'');showHead(m.titulo||'',m.subtitulo||'')},()=>{});
   const prov=new GoogleAuthProvider();prov.setCustomParameters({prompt:'select_account'});
   $('btnLogin').addEventListener('click',async()=>{try{await signInWithPopup(auth,prov)}catch(err){
     if(['auth/popup-blocked','auth/operation-not-supported-in-this-environment'].includes(err.code))await signInWithRedirect(auth,prov);
