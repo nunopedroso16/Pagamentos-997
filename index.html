@@ -42,6 +42,9 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{ou
 .chip small{font-weight:500;opacity:.8}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
 .scroll{overflow-x:auto}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;border-bottom:2px solid var(--line)}
+.tab{border:0;border-bottom:3px solid transparent;border-radius:8px 8px 0 0;background:transparent;font:600 19px "Barlow Condensed",sans-serif;padding:8px 16px;margin-bottom:-2px}
+.tab[aria-selected=true]{border-bottom-color:var(--mata);color:var(--mata);background:var(--card)}
 tr.grp td{background:var(--bg);padding:14px 10px 8px;border-bottom:2px solid var(--line);font-size:15px}
 @media(max-width:600px){.stack tr.grp{display:block}.stack tr.grp td{padding-inline-start:0}.stack tr.grp td::before{content:none}}
 table{width:100%;border-collapse:collapse;background:var(--card)}
@@ -108,6 +111,7 @@ table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-bl
   </section>
 
   <section class="view" id="v-elementos">
+    <div class="tabs" id="actTabs" role="tablist" aria-label="Censos e atividades"></div>
     <div class="chips" id="secChips"></div>
     <form class="card row" id="formEl" style="margin-bottom:14px">
       <input class="grow" id="nNome" placeholder="Nome do novo elemento" required autocomplete="off">
@@ -118,12 +122,21 @@ table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-bl
     <div class="row">
       <input class="grow" id="qEl" type="search" placeholder="Procurar nome ou categoria">
       <select id="fEl" aria-label="Filtrar censos"><option value="">Todos</option><option value="pago">Pagos</option><option value="porpagar">Por pagar</option></select>
-      <select class="adm" id="impSec" aria-label="Secção do ficheiro"><option value="auto">Secção: do ficheiro</option></select>
       <label class="btn pri file adm">Importar Excel de elementos<input type="file" id="fileEl" accept=".xlsx,.xls,.csv,.ods"></label>
       <button id="expEl">Exportar Excel</button>
     </div>
-    <div class="scroll"><table class="stack"><thead><tr><th>Nome</th><th>Categoria</th><th>Secção</th><th>Censos</th><th>Pagamento</th><th></th></tr></thead><tbody id="tEl"></tbody></table></div>
-    <p class="status">O Excel deve ter colunas <b>Nome</b> e <b>Categoria</b> (e, opcionalmente, <b>Secção</b>). Se não tiver secção, escolha-a acima antes de importar.</p>
+    <div class="scroll"><table class="stack"><thead><tr><th>Nome</th><th>Categoria</th><th>Secção</th><th id="thRef">Censos</th><th>Pagamento</th><th></th></tr></thead><tbody id="tEl"></tbody></table></div>
+    <p class="status">O Excel deve ter as colunas <b>Nome</b> e <b>Categoria</b>. Cada elemento é colocado em Lobitos, Exploradores, Pioneiros, Caminheiros ou Dirigentes conforme a palavra encontrada na categoria (ex.: «Lobito», «Explorador», «Dirigente»). Linhas cuja categoria não indique nenhuma destas são ignoradas e indicadas no fim da importação.</p>
+    <div class="card adm" id="delPanel" style="margin-top:16px">
+      <h2 style="font-size:24px">Apagar elementos</h2>
+      <p class="status" style="margin:4px 0 12px">Os pagamentos não são apagados; ficam com o nome registado, mas deixam de estar ligados ao elemento.</p>
+      <div class="row" style="margin:0">
+        <select id="delSec" aria-label="Elementos a apagar"><option value="">Todos os elementos</option></select>
+        <button type="button" id="delGo">Apagar</button>
+        <button type="button" id="reclass">Reorganizar secções pela categoria</button>
+      </div>
+      <div id="delConfirm" class="note on err" style="display:none;margin-top:12px"></div>
+    </div>
   </section>
 
   <section class="view" id="v-pagamentos">
@@ -199,7 +212,7 @@ import {initializeFirestore,collection,doc,getDoc,setDoc,deleteDoc,onSnapshot,wr
 {
 const SECS=[{k:'I',n:'Lobitos'},{k:'II',n:'Exploradores'},{k:'III',n:'Pioneiros'},{k:'IV',n:'Caminheiros'},{k:'Dir',n:'Dirigentes'}];
 const secName=k=>(SECS.find(s=>s.k===k)||{}).n||'';
-const S={el:[],pay:[],act:[],sec:'',db:null,downloads:null};
+const S={el:[],pay:[],act:[],sec:'',ref:'censos',db:null,downloads:null};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=s=>String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();
@@ -214,43 +227,46 @@ function route(){const v=(location.hash||'#elementos').slice(1);const ok=['eleme
   document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+ok));
   document.querySelectorAll('nav a').forEach(a=>a.dataset.v===ok?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'))}
 addEventListener('hashchange',route);route();
-$('impSec').innerHTML+=SECS.map(s=>`<option value="${s.k}">Secção: ${s.n}</option>`).join('');
 
 /* ---------- estado derivado ---------- */
 const QUOTA=42;
 const ids=p=>p.elementoIds||(p.elementoId?[p.elementoId]:[]);
 const secsOf=p=>p.seccoes||(p.seccao?[p.seccao]:[]);
-const slots=p=>Math.max(1,(p.valor>=2*QUOTA&&Math.abs(p.valor/QUOTA-Math.round(p.valor/QUOTA))<1e-9)?Math.round(p.valor/QUOTA):1,ids(p).length);
+const quotaOf=p=>p.ref==='censos'?QUOTA:((S.act.find(a=>a.id===p.ref)||{}).valor||0);
+const slots=p=>{const q=quotaOf(p);return Math.max(1,(q>0&&p.valor>=2*q&&Math.abs(p.valor/q-Math.round(p.valor/q))<1e-9)?Math.round(p.valor/q):1,ids(p).length)};
 const done=p=>ids(p).filter(Boolean).length;
 const namesOf=p=>ids(p).map(i=>(elById(i)||{}).nome).filter(Boolean);
-const catKey=c=>norm(c)||'~';
-const catCmp=(a,b)=>{const x=catKey(a),y=catKey(b);return x===y?0:x==='~'?1:y==='~'?-1:x.localeCompare(y,'pt')};
-const paidMap=()=>{const m={};for(const p of S.pay){if(p.ref!=='censos')continue;const l=ids(p).filter(Boolean);for(const i of l)(m[i]=m[i]||[]).push({...p,valor:p.valor/l.length})}return m};
+const paidMap=(ref='censos')=>{const m={};for(const p of S.pay){if((p.ref||'censos')!==ref)continue;const l=ids(p).filter(Boolean);for(const i of l)(m[i]=m[i]||[]).push({...p,valor:p.valor/l.length})}return m};
 const elById=id=>S.el.find(e=>e.id===id);
 
 /* ---------- elementos ---------- */
 function renderEl(){
-  const pm=paidMap();
+  if(S.ref!=='censos'&&!S.act.some(a=>a.id===S.ref))S.ref='censos';
+  const tabs=[{id:'censos',nome:'Censos'},...S.act];
+  $('actTabs').innerHTML=tabs.map(t=>`<button class="tab" role="tab" data-ref="${esc(t.id)}" aria-selected="${S.ref===t.id}">${esc(t.nome)}</button>`).join('');
+  const refName=(tabs.find(t=>t.id===S.ref)||{}).nome||'Censos';$('thRef').textContent=refName;
+  const pm=paidMap(S.ref);
   $('secChips').innerHTML=[{k:'',n:'Todas as secções'},...SECS].map(s=>{const list=S.el.filter(e=>!s.k||e.seccao===s.k);const p=list.filter(e=>pm[e.id]).length;
     return `<button class="chip" data-s="${s.k}" aria-pressed="${S.sec===s.k}" style="--c:var(--${s.k||'mata'})">${esc(s.n)}<small>${list.length} elementos · ${p} pagos</small></button>`}).join('');
   const q=norm($('qEl').value),f=$('fEl').value;
   const order=Object.fromEntries(SECS.map((s,i)=>[s.k,i]));
   const rows=S.el.filter(e=>(!S.sec||e.seccao===S.sec)&&(!q||norm(e.nome+' '+e.categoria).includes(q))&&(!f||(f==='pago')===!!pm[e.id]))
-    .sort((a,b)=>(order[a.seccao]-order[b.seccao])||catCmp(a.categoria,b.categoria)||a.nome.localeCompare(b.nome,'pt'));
-  let lastG=null;const pmc=pm;
-  $('tEl').innerHTML=rows.length?rows.map(e=>{const p=pm[e.id];const g=e.seccao+'|'+catKey(e.categoria);let head='';
-    if(g!==lastG){lastG=g;const grp=rows.filter(x=>x.seccao===e.seccao&&catKey(x.categoria)===catKey(e.categoria));const pg=grp.filter(x=>pmc[x.id]).length;
-      head=`<tr class="grp"><td colspan="6"><span class="sec ${esc(e.seccao)}">${esc(e.seccao)}</span> ${esc(secName(e.seccao))} · <b>${esc(e.categoria||'Sem categoria')}</b> <span class="status">${grp.length} elementos · ${pg} pagos</span></td></tr>`}
+    .sort((a,b)=>((order[a.seccao]??9)-(order[b.seccao]??9))||a.nome.localeCompare(b.nome,'pt'));
+  let lastG=null;
+  $('tEl').innerHTML=rows.length?rows.map(e=>{const p=pm[e.id];let head='';
+    if(e.seccao!==lastG){lastG=e.seccao;const grp=rows.filter(x=>x.seccao===e.seccao);const pg=grp.filter(x=>pm[x.id]).length;
+      head=`<tr class="grp"><td colspan="6"><span class="sec ${esc(e.seccao)}">${esc(e.seccao)}</span> <b>${esc(secName(e.seccao)||'Sem secção')}</b> <span class="status">${grp.length} elementos · ${pg} pagos · ${grp.length-pg} por pagar</span></td></tr>`}
     return head+`<tr><td><b>${esc(e.nome)}</b></td><td>${esc(e.categoria)}</td><td><span class="sec ${esc(e.seccao)}">${esc(e.seccao)}</span></td>
     <td>${p?'<span class="tag pago">Pago</span>':'<span class="tag porpagar">Por pagar</span>'}</td>
     <td class="nw">${p?esc(dPT(p[0].data))+' · '+eur(p.reduce((t,x)=>t+x.valor,0)):''}</td>
     <td><button class="x" data-del-el="${e.id}" aria-label="Apagar ${esc(e.nome)}">Apagar</button></td></tr>`}).join('')
     :`<tr><td colspan="6" class="empty">${S.el.length?'Nenhum elemento corresponde ao filtro.':'Ainda não há elementos. Importe um ficheiro Excel com nome e categoria.'}</td></tr>`;
 }
-$('secChips').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;S.sec=b.dataset.s;if(S.sec){$('impSec').value=S.sec;$('nSec').value=S.sec}renderEl()});
+$('actTabs').addEventListener('click',e=>{const b=e.target.closest('[data-ref]');if(!b)return;S.ref=b.dataset.ref;renderEl()});
+$('secChips').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;S.sec=b.dataset.s;if(S.sec)$('nSec').value=S.sec;renderEl()});
 $('qEl').addEventListener('input',renderEl);$('fEl').addEventListener('change',renderEl);
 
-function toSec(v){const n=norm(v);if(!n)return '';if(/lobit|^i$|alcateia/.test(n))return 'I';if(/explor|^ii$|expedicao/.test(n))return 'II';if(/pione|^iii$|comunidade/.test(n))return 'III';if(/caminh|^iv$|^cla$/.test(n))return 'IV';if(/dirig|^dir/.test(n))return 'Dir';return ''}
+function toSec(v){const n=norm(v);if(!n)return '';if(/lobit/.test(n))return 'I';if(/explor/.test(n))return 'II';if(/pionei/.test(n))return 'III';if(/caminh/.test(n))return 'IV';if(/dirig/.test(n))return 'Dir';return ''}
 async function readSheet(file){const buf=await file.arrayBuffer();const wb=XLSX.read(buf,{type:'array',cellDates:true});const ws=wb.Sheets[wb.SheetNames[0]];return XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''})}
 function findHeader(rows,test){for(let i=0;i<Math.min(rows.length,30);i++){const h=rows[i].map(norm);if(test(h))return i}return -1}
 const col=(h,re)=>h.findIndex(x=>re.test(x));
@@ -258,17 +274,18 @@ const col=(h,re)=>h.findIndex(x=>re.test(x));
 $('fileEl').addEventListener('change',async ev=>{const file=ev.target.files[0];ev.target.value='';if(!file)return;if(!S.admin)return note('Só o administrador pode importar listagens.',1);
   if(typeof XLSX==='undefined')return note('Não foi possível carregar o leitor de Excel. Recarregue a página.',1);
   try{const rows=await readSheet(file);let hi=findHeader(rows,h=>h.some(x=>/nome/.test(x)));
-    const h=hi>=0?rows[hi].map(norm):[];const cN=hi>=0?col(h,/nome/):0,cC=hi>=0?col(h,/categ/):1,cS=hi>=0?col(h,/secc?ao|^sec/):-1;
-    const fixed=$('impSec').value;let add=0,dup=0,noSec=0;const batch=[],seen=new Set();
+    const h=hi>=0?rows[hi].map(norm):[];const cN=hi>=0?col(h,/nome/):0,cC=hi>=0?col(h,/categ/):1;
+    let add=0,dup=0,noSec=0;const semCat=new Set();const batch=[],seen=new Set();
     for(const r of rows.slice(hi+1)){const nome=String(r[cN]??'').trim().replace(/\s+/g,' ');if(!nome)continue;
-      const seccao=fixed!=='auto'?fixed:toSec(cS>=0?r[cS]:'')||toSec(cC>=0?r[cC]:'');if(!seccao){noSec++;continue}
+      const catTxt=cC>=0?String(r[cC]??'').trim():'';const seccao=toSec(catTxt);if(!seccao){noSec++;semCat.add(catTxt||'(vazia)');continue}
       const id='e'+hash(norm(nome)+'|'+seccao);if(seen.has(id)||S.el.some(e=>e.id===id)){dup++;continue}seen.add(id);
       batch.push({id,nome,categoria:cC>=0?String(r[cC]??'').trim():'',seccao});add++}
     if(batch.length)await saveMany('elementos',batch);
-    note(`${add} elementos importados`+(dup?`, ${dup} já existiam`:'')+(noSec?`, ${noSec} sem secção (escolha a secção antes de importar)`:'')+'.',!add&&noSec);
+    note(`${add} elementos importados`+(dup?`, ${dup} já existiam`:'')+(noSec?`, ${noSec} ignorados por a categoria não indicar a secção (${[...semCat].slice(0,5).join(', ')})`:'')+'.',!add&&noSec);
   }catch(err){console.error(err);note('Não foi possível ler o ficheiro: '+err.message,1)}});
 
 $('nSec').innerHTML+=SECS.map(s=>`<option value="${s.k}">${s.n}</option>`).join('');
+$('nCat').addEventListener('input',()=>{const k=toSec($('nCat').value);if(k)$('nSec').value=k});
 $('formEl').addEventListener('submit',async e=>{e.preventDefault();
   const nome=$('nNome').value.trim().replace(/\s+/g,' '),seccao=$('nSec').value,categoria=$('nCat').value.trim();
   if(!nome||!seccao)return note('Indique o nome e a secção.',1);
@@ -276,6 +293,24 @@ $('formEl').addEventListener('submit',async e=>{e.preventDefault();
   if(S.el.some(x=>x.id===id))return note(`${nome} já existe em ${secName(seccao)}.`,1);
   try{await save('elementos',id,{nome,categoria,seccao});note(`${nome} adicionado a ${secName(seccao)}.`);
     $('nNome').value='';$('nCat').value='';$('nNome').focus();if(S.sec&&S.sec!==seccao){S.sec=seccao;renderEl()}}catch(err){}});
+/* ---------- apagar / reorganizar (administrador) ---------- */
+$('delSec').innerHTML+=SECS.map(s=>`<option value="${s.k}">Só ${s.n}</option>`).join('');
+let delPending=null;
+$('delGo').addEventListener('click',()=>{if(!S.admin)return;const k=$('delSec').value;const list=S.el.filter(e=>!k||e.seccao===k);
+  if(!list.length)return note('Não há elementos para apagar'+(k?' em '+secName(k):'')+'.',1);
+  delPending={k,ids:list.map(e=>e.id)};const c=$('delConfirm');c.style.display='block';
+  c.innerHTML=`<b>Apagar ${list.length} elementos${k?' de '+esc(secName(k)):' (todas as secções)'}?</b> Esta ação não se pode desfazer; guarde antes uma cópia de segurança.
+   <div class="row" style="margin:10px 0 0"><button class="pri" id="delYes">Confirmar e apagar</button><button id="delNo">Cancelar</button></div>`});
+$('delConfirm').addEventListener('click',async e=>{const c=$('delConfirm');
+  if(e.target.id==='delNo'){delPending=null;c.style.display='none';return}
+  if(e.target.id!=='delYes'||!delPending||!S.admin)return;const d=delPending;delPending=null;c.textContent='A apagar…';
+  try{await removeMany('elementos',d.ids);c.style.display='none';note(`${d.ids.length} elementos apagados.`)}catch(err){c.textContent='Não foi possível apagar: '+(err.message||err)}});
+$('reclass').addEventListener('click',async()=>{if(!S.admin)return;
+  const mud=S.el.map(e=>({e,k:toSec(e.categoria)})).filter(x=>x.k&&x.k!==x.e.seccao);
+  const sem=S.el.filter(e=>!toSec(e.categoria)).length;
+  if(!mud.length)return note('Todos os elementos já estão na secção indicada pela categoria'+(sem?`; ${sem} têm uma categoria que não indica a secção`:'')+'.');
+  try{await saveMany('elementos',mud.map(x=>({...x.e,seccao:x.k})));note(`${mud.length} elementos mudados de secção pela categoria`+(sem?`; ${sem} ficaram como estavam porque a categoria não indica a secção`:'')+'.')}catch(err){}});
+
 /* ---------- pagamentos ---------- */
 function toISO(v){if(v instanceof Date&&!isNaN(v))return new Date(v.getTime()-v.getTimezoneOffset()*6e4).toISOString().slice(0,10);
   if(typeof v==='number'&&v>20000){const d=new Date(Math.round((v-25569)*864e5));return d.toISOString().slice(0,10)}
@@ -312,7 +347,7 @@ function renderPay(){
     const elSel=i=>{const sc=Sc[i]||'';const els=S.el.filter(e=>!sc||e.seccao===sc).sort(byName);
       return `<select data-f="elementoId" data-i="${i}" aria-label="Escuteiro ${i+1}"><option value="">— escolher${n>1?' '+(i+1)+'.º':''} —</option>${els.map(e=>`<option value="${e.id}"${I[i]===e.id?' selected':''}>${esc(e.nome)}${sc?'':' ('+e.seccao+')'}</option>`).join('')}</select>`};
     const r=[...Array(n).keys()],d=done(p);
-    return `<tr data-id="${p.id}"><td class="nw">${esc(dPT(p.data))}</td><td>${esc(p.descricao)}${n>1?`<div class="status">${n} × ${eur(QUOTA)}</div>`:''}</td><td class="num"><b>${eur(p.valor)}</b></td>
+    return `<tr data-id="${p.id}"><td class="nw">${esc(dPT(p.data))}</td><td>${esc(p.descricao)}${n>1?`<div class="status">${n} × ${eur(p.valor/n)}</div>`:''}</td><td class="num"><b>${eur(p.valor)}</b></td>
     <td><select data-f="ref" aria-label="Referente a">${refOpts(p.ref)}</select></td>
     <td><div class="slots">${r.map(secSel).join('')}</div></td>
     <td><div class="slots">${r.map(elSel).join('')}</div></td>
@@ -355,7 +390,7 @@ async function exportX(name,aoa){if(typeof XLSX==='undefined')return;const wb=XL
   const data=new Blob([XLSX.write(wb,{type:'array',bookType:'xlsx'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
   dl(name,data)}
 function dl(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
-$('expEl').addEventListener('click',()=>{const pm=paidMap();exportX('elementos-censos.xlsx',[['Nome','Categoria','Secção','Censos','Data pagamento','Valor'],
+$('expEl').addEventListener('click',()=>{const pm=paidMap(S.ref);const rn=S.ref==='censos'?'Censos':((S.act.find(a=>a.id===S.ref)||{}).nome||'Atividade');exportX(`elementos-${norm(rn).replace(/[^a-z0-9]+/g,'-')}.xlsx`,[['Nome','Categoria','Secção',rn,'Data pagamento','Valor'],
   ...S.el.filter(e=>!S.sec||e.seccao===S.sec).map(e=>{const p=pm[e.id];return [e.nome,e.categoria,secName(e.seccao),p?'Pago':'Por pagar',p?dPT(p[0].data):'',p?p.reduce((t,x)=>t+x.valor,0):'']})])});
 $('expPay').addEventListener('click',()=>exportX('pagamentos.xlsx',[['Data','Descrição','Valor','Referente a','Secção','Escuteiro'],
   ...S.pay.slice().sort((a,b)=>a.data.localeCompare(b.data)).map(p=>[dPT(p.data),p.descricao,p.valor,p.ref==='censos'?'Censos':(S.act.find(a=>a.id===p.ref)||{}).nome||'',secsOf(p).filter(Boolean).join(', '),namesOf(p).join(', ')])]));
