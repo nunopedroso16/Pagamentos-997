@@ -42,6 +42,12 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{ou
 .chip small{font-weight:500;opacity:.8}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
 .scroll{overflow-x:auto}
+.ultima{margin:0 0 14px;padding:8px 14px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:15px}
+.cxhead{display:flex;align-items:center;gap:16px;margin-bottom:14px}.cxhead img{height:64px;width:auto;max-width:160px;object-fit:contain;background:#fff;border-radius:8px;padding:4px}
+.cxhead h2{font-size:28px}.cxhead p{margin:2px 0 0;color:var(--mut)}
+td.neg{color:var(--no)}td.pos{color:var(--ok)}
+tfoot td{font-weight:700;border-top:2px solid var(--ink)}
+.tag.cash{background:light-dark(#fff3cd,#3a3110);color:light-dark(#7a5a00,#f2c94c)}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;border-bottom:2px solid var(--line)}
 .tab{border:0;border-bottom:3px solid transparent;border-radius:8px 8px 0 0;background:transparent;font:600 19px "Barlow Condensed",sans-serif;padding:8px 16px;margin-bottom:-2px}
 .tab[aria-selected=true]{border-bottom-color:var(--mata);color:var(--mata);background:var(--card)}
@@ -80,7 +86,7 @@ label.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
 body:not(.admin) .adm,body:not(.admin) [data-del-el],body:not(.admin) [data-del-pay],body:not(.admin) [data-del-act]{display:none!important}
 .role{padding:2px 10px;border-radius:99px;background:var(--mata);color:#fff;font-weight:600}
 .gate{display:none;max-width:520px;margin:24px auto}
-body.locked .gate{display:block}body.locked .view,body.locked #backup,body.locked #acessos,body.locked #marca{display:none!important}
+body.locked .gate{display:block}body.locked .ultima,body.locked .view,body.locked #backup,body.locked #acessos,body.locked #marca{display:none!important}
 #acList li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)}
 @media(max-width:600px){nav a{flex-basis:100%;border-radius:10px;margin-bottom:6px}nav{padding-bottom:10px}nav a[aria-current=page]{border-radius:10px}
 table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mut);font-size:13px}.stack td:empty{display:none}td select{max-width:none}}
@@ -88,6 +94,8 @@ table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
 </head>
 <body>
 <header>
@@ -97,11 +105,13 @@ table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-bl
     <a href="#elementos" data-v="elementos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.8 3.4-6 6.5-6s5.7 2.2 6.5 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14c2.8 0 4.8 1.9 5.5 5"/></svg>Elementos por secção</a>
     <a href="#pagamentos" data-v="pagamentos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/></svg>Listagem geral de pagamentos</a>
     <a href="#atividades" data-v="atividades"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 20 10 6l4 7 2-3 5 10z"/><path d="M10 6V3l3 1.5L10 6"/></svg>Atividades</a>
+    <a href="#caixa" data-v="caixa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 13h3M8 16h6M15 13h2"/></svg>Folhas de caixa</a>
   </nav>
 </header>
 <div class="who" id="who"></div>
 <main>
   <div class="note" id="note"></div>
+  <p class="ultima" id="ultLista" hidden></p>
   <p class="status" id="status">A carregar…</p>
   <section class="card gate" id="gate">
     <img id="logoGate" alt="" hidden style="max-height:90px;max-width:200px;display:block;margin-bottom:12px">
@@ -124,6 +134,7 @@ table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-bl
       <select id="fEl" aria-label="Filtrar censos"><option value="">Todos</option><option value="pago">Pagos</option><option value="porpagar">Por pagar</option></select>
       <label class="btn pri file adm">Importar Excel de elementos<input type="file" id="fileEl" accept=".xlsx,.xls,.csv,.ods"></label>
       <button id="expEl">Exportar Excel</button>
+      <button id="pdfPorPagar">PDF — por pagar</button>
     </div>
     <div class="scroll"><table class="stack"><thead><tr><th>Nome</th><th>Categoria</th><th>Secção</th><th id="thRef">Censos</th><th>Pagamento</th><th></th></tr></thead><tbody id="tEl"></tbody></table></div>
     <p class="status">O Excel deve ter as colunas <b>Nome</b> e <b>Categoria</b>. Cada elemento é colocado em Lobitos, Exploradores, Pioneiros, Caminheiros ou Dirigentes conforme a palavra encontrada na categoria (ex.: «Lobito», «Explorador», «Dirigente»). Linhas cuja categoria não indique nenhuma destas são ignoradas e indicadas no fim da importação.</p>
@@ -141,14 +152,21 @@ table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 
   <section class="view" id="v-pagamentos">
     <div class="stats" id="payStats"></div>
+    <form class="card row" id="formCash" style="margin-bottom:14px">
+      <b style="flex:none">Pagamento em dinheiro</b>
+      <input id="cData" type="date" required aria-label="Data do pagamento">
+      <input class="grow" id="cDesc" placeholder="Descrição (ex.: pago pela mãe na reunião)" required maxlength="200" autocomplete="off">
+      <input id="cVal" type="number" step="0.01" min="0.01" placeholder="Valor €" required style="width:120px">
+      <button class="pri" type="submit">Registar</button>
+    </form>
     <div class="row">
       <input class="grow" id="qPay" type="search" placeholder="Procurar descrição, nome ou valor">
-      <select id="fPay" aria-label="Filtrar"><option value="">Todos</option><option value="livre">Por atribuir</option><option value="feito">Atribuídos</option></select>
+      <select id="fPay" aria-label="Filtrar"><option value="">Todos</option><option value="livre">Por atribuir</option><option value="feito">Atribuídos</option><option value="dinheiro">Só dinheiro</option><option value="banco">Só banco</option></select>
       <label class="btn pri file adm">Acrescentar Excel de pagamentos<input type="file" id="filePay" accept=".xlsx,.xls,.csv,.ods"></label>
       <button id="expPay">Exportar Excel</button>
     </div>
     <div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Descrição</th><th class="num">Valor</th><th>Referente a</th><th>Secção</th><th>Escuteiro</th><th></th></tr></thead><tbody id="tPay"></tbody></table></div>
-    <p class="status">Cada ficheiro é acrescentado aos anteriores; movimentos repetidos (mesma data, descrição e valor) são ignorados. Só entram valores positivos (créditos na conta).</p>
+    <p class="status">Pagamentos em dinheiro: registe-os no formulário acima e depois atribua-os como os restantes. Excel do banco: cada ficheiro é acrescentado aos anteriores; movimentos repetidos (mesma data, descrição e valor) são ignorados. Só entram valores positivos (créditos na conta).</p>
   </section>
 
   <section class="view" id="v-atividades">
@@ -159,6 +177,16 @@ table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-bl
       <button class="pri" type="submit">Adicionar atividade</button>
     </form>
     <div class="acts" id="acts" style="margin-top:16px"></div>
+  </section>
+
+  <section class="view" id="v-caixa">
+    <form class="card row adm" id="formFolha" style="margin-bottom:16px">
+      <b style="flex:none">Nova folha de caixa</b>
+      <select class="grow" id="fAct" aria-label="Atividade" required></select>
+      <button class="pri" type="submit">Criar folha de caixa</button>
+    </form>
+    <div class="tabs" id="folhaTabs" role="tablist" aria-label="Folhas de caixa"></div>
+    <div id="folhaBox"></div>
   </section>
 
   <section class="card" id="backup" style="margin-top:28px">
@@ -212,7 +240,7 @@ import {initializeFirestore,collection,doc,getDoc,setDoc,deleteDoc,onSnapshot,wr
 {
 const SECS=[{k:'I',n:'Lobitos'},{k:'II',n:'Exploradores'},{k:'III',n:'Pioneiros'},{k:'IV',n:'Caminheiros'},{k:'Dir',n:'Dirigentes'}];
 const secName=k=>(SECS.find(s=>s.k===k)||{}).n||'';
-const S={el:[],pay:[],act:[],sec:'',ref:'censos',db:null,downloads:null};
+const S={el:[],pay:[],act:[],folhas:[],mov:[],folha:'',brand:{},sec:'',ref:'censos',db:null,downloads:null};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=s=>String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();
@@ -223,7 +251,7 @@ let noteT;
 function note(msg,err){const n=$('note');n.textContent=msg;n.className='note on'+(err?' err':'');clearTimeout(noteT);noteT=setTimeout(()=>n.className='note',7000)}
 
 /* ---------- navegação ---------- */
-function route(){const v=(location.hash||'#elementos').slice(1);const ok=['elementos','pagamentos','atividades'].includes(v)?v:'elementos';
+function route(){const v=(location.hash||'#elementos').slice(1);const ok=['elementos','pagamentos','atividades','caixa'].includes(v)?v:'elementos';
   document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+ok));
   document.querySelectorAll('nav a').forEach(a=>a.dataset.v===ok?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'))}
 addEventListener('hashchange',route);route();
@@ -293,6 +321,102 @@ $('formEl').addEventListener('submit',async e=>{e.preventDefault();
   if(S.el.some(x=>x.id===id))return note(`${nome} já existe em ${secName(seccao)}.`,1);
   try{await save('elementos',id,{nome,categoria,seccao});note(`${nome} adicionado a ${secName(seccao)}.`);
     $('nNome').value='';$('nCat').value='';$('nNome').focus();if(S.sec&&S.sec!==seccao){S.sec=seccao;renderEl()}}catch(err){}});
+/* ---------- PDF ---------- */
+const brandTitle=()=>(S.brand&&S.brand.titulo)||DEF_T;
+const hojePT=()=>dPT(hojeISO());
+function imgSize(src){return new Promise(r=>{setTimeout(()=>r(null),3000);const i=new Image();i.onload=()=>r({w:i.naturalWidth||1,h:i.naturalHeight||1});i.onerror=()=>r(null);i.src=src})}
+async function pdfStart(linha2){
+  if(!window.jspdf||!window.jspdf.jsPDF)throw new Error('não foi possível carregar o gerador de PDF; recarregue a página');
+  const d=new window.jspdf.jsPDF({unit:'mm',format:'a4'});let x=15;const top=14,logo=S.brand&&S.brand.logo;
+  if(logo){const sz=await imgSize(logo);if(sz){const h=18,w=Math.min(45,h*sz.w/sz.h);try{d.addImage(logo,/^data:image\/jpe?g/.test(logo)?'JPEG':'PNG',15,top,w,h);x=15+w+6}catch(e){}}}
+  d.setFont('helvetica','bold');d.setFontSize(14);d.text(brandTitle(),x,top+6,{maxWidth:195-x});
+  d.setFont('helvetica','normal');d.setFontSize(11);d.text(linha2,x,top+12.5,{maxWidth:195-x});
+  d.setFontSize(9);d.setTextColor(110);d.text('Emitido em '+hojePT(),x,top+17.5);d.setTextColor(0);
+  d.setDrawColor(200);d.line(15,top+22,195,top+22);return {d,y:top+28}}
+function pdfSave(d,name){dl(name,d.output('blob'))}
+const slug=t=>norm(t).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'lista';
+const TBL={theme:'grid',styles:{fontSize:9,cellPadding:1.8},headStyles:{fillColor:[29,74,54],textColor:255},margin:{left:15,right:15}};
+
+/* ---------- PDF dos elementos por pagar (sem dirigentes) ---------- */
+$('pdfPorPagar').addEventListener('click',async()=>{
+  const pm=paidMap(S.ref);const rn=S.ref==='censos'?'Censos':((S.act.find(a=>a.id===S.ref)||{}).nome||'Atividade');
+  const secs=SECS.filter(s=>s.k!=='Dir'&&(!S.sec||S.sec==='Dir'||S.sec===s.k));
+  const grupos=secs.map(s=>({s,l:S.el.filter(e=>e.seccao===s.k&&!pm[e.id]).sort((a,b)=>a.nome.localeCompare(b.nome,'pt'))})).filter(g=>g.l.length);
+  if(!grupos.length)return note('Não há elementos por pagar em '+rn+' (sem contar dirigentes).');
+  try{const {d,y:y0}=await pdfStart(`Elementos por pagar — ${rn}`);let y=y0;const tot=grupos.reduce((t,g)=>t+g.l.length,0);
+    d.setFontSize(10);d.text(`${tot} elementos por pagar (dirigentes não incluídos).`,15,y);y+=6;
+    for(const g of grupos){if(y>265){d.addPage();y=18}
+      d.setFont('helvetica','bold');d.setFontSize(12);d.text(`${g.s.n} (${g.l.length})`,15,y);d.setFont('helvetica','normal');
+      d.autoTable({...TBL,startY:y+2,head:[['N.º','Nome','Categoria']],body:g.l.map((e,i)=>[i+1,e.nome,e.categoria||'']),columnStyles:{0:{cellWidth:12,halign:'right'}}});
+      y=d.lastAutoTable.finalY+9}
+    pdfSave(d,`por-pagar-${slug(rn)}-${hojeISO()}.pdf`)}catch(err){note('Não foi possível criar o PDF: '+(err.message||err),1)}});
+
+/* ---------- Folhas de caixa ---------- */
+const actName=id=>(S.act.find(a=>a.id===id)||{}).nome;
+const folhaNome=f=>actName(f.atividadeId)||'(atividade apagada)';
+function movsOf(fid){let t=0;return S.mov.filter(m=>m.folha===fid).sort((a,b)=>(a.ts||0)-(b.ts||0)).map(m=>{t=Math.round((t+(+m.credito||0)-(+m.debito||0))*100)/100;return {...m,saldo:t}})}
+function renderCaixa(){
+  const livres=S.act.filter(a=>!S.folhas.some(f=>f.atividadeId===a.id));
+  $('fAct').innerHTML=livres.length?livres.map(a=>`<option value="${esc(a.id)}">${esc(a.nome)}</option>`).join(''):'<option value="">Todas as atividades já têm folha de caixa</option>';
+  const fs=S.folhas.slice().sort((a,b)=>(a.criado||0)-(b.criado||0));
+  if(!fs.some(f=>f.id===S.folha))S.folha=fs[0]?fs[0].id:'';
+  $('folhaTabs').innerHTML=fs.map(f=>`<button class="tab" role="tab" data-folha="${esc(f.id)}" aria-selected="${S.folha===f.id}">${esc(folhaNome(f))}</button>`).join('');
+  const f=fs.find(x=>x.id===S.folha);
+  if(!f){$('folhaBox').innerHTML=`<div class="card empty">${S.admin?'Ainda não há folhas de caixa. Escolha uma atividade acima e clique em «Criar folha de caixa».':'Ainda não há folhas de caixa. O administrador cria uma para cada atividade.'}</div>`;return}
+  const ms=movsOf(f.id),sd=ms.reduce((t,m)=>t+(+m.debito||0),0),sc=ms.reduce((t,m)=>t+(+m.credito||0),0),saldo=ms.length?ms[ms.length-1].saldo:0;
+  const logo=S.brand&&S.brand.logo;
+  $('folhaBox').innerHTML=`<div class="card">
+    <div class="cxhead">${logo?`<img src="${esc(logo)}" alt="">`:''}<div><h2>${esc(brandTitle())}</h2><p>Folha de caixa — <b>${esc(folhaNome(f))}</b></p></div></div>
+    <form class="row" id="formMov" style="margin-bottom:12px">
+      <span class="status" style="flex:none">Data: ${hojePT()} (automática)</span>
+      <input class="grow" id="mDesc" placeholder="Descrição" required maxlength="200" autocomplete="off">
+      <input id="mDeb" type="number" step="0.01" min="0" placeholder="Débito (saída) €" style="width:160px">
+      <input id="mCred" type="number" step="0.01" min="0" placeholder="Crédito (entrada) €" style="width:170px">
+      <button class="pri" type="submit">Registar movimento</button>
+    </form>
+    <div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Descrição</th><th class="num">Débito (saída)</th><th class="num">Crédito (entrada)</th><th class="num">Total em caixa</th><th></th></tr></thead>
+    <tbody>${ms.length?ms.map(m=>`<tr><td class="nw">${esc(dPT(m.data))}</td><td>${esc(m.descricao)}${m.por?`<div class="status">${esc(m.por)}</div>`:''}</td>
+      <td class="num neg">${m.debito?eur(m.debito):''}</td><td class="num pos">${m.credito?eur(m.credito):''}</td><td class="num"><b>${eur(m.saldo)}</b></td>
+      <td>${S.admin?`<button class="x" data-del-mov="${esc(m.id)}">Apagar</button>`:''}</td></tr>`).join(''):'<tr><td colspan="6" class="empty">Ainda não há movimentos nesta folha.</td></tr>'}</tbody>
+    <tfoot><tr><td></td><td>Totais</td><td class="num">${eur(sd)}</td><td class="num">${eur(sc)}</td><td class="num">${eur(saldo)}</td><td></td></tr></tfoot></table></div>
+    <div class="row" style="margin:14px 0 0"><button id="cxXls">Exportar Excel</button><button id="cxPdf">Exportar PDF</button>
+      ${S.admin?'<button class="adm" id="cxDel" type="button">Apagar esta folha</button>':''}</div></div>`;
+}
+$('folhaTabs').addEventListener('click',e=>{const b=e.target.closest('[data-folha]');if(!b)return;S.folha=b.dataset.folha;renderCaixa()});
+$('formFolha').addEventListener('submit',async e=>{e.preventDefault();if(!S.admin)return;const a=$('fAct').value;if(!a)return;
+  const id='f-'+a;try{await save('folhas',id,{atividadeId:a,criado:Date.now(),criadoPor:S.email||''});S.folha=id;note(`Folha de caixa de ${actName(a)} criada.`)}catch(err){}});
+$('folhaBox').addEventListener('submit',async e=>{if(e.target.id!=='formMov')return;e.preventDefault();
+  const descricao=$('mDesc').value.trim().replace(/\s+/g,' '),debito=Math.round((parseFloat($('mDeb').value)||0)*100)/100,credito=Math.round((parseFloat($('mCred').value)||0)*100)/100;
+  if(!descricao)return note('Escreva a descrição do movimento.',1);
+  if(debito<0||credito<0||(!debito&&!credito))return note('Indique um valor a debitar ou a creditar.',1);
+  const id='m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  try{await save('movimentos',id,{folha:S.folha,data:hojeISO(),descricao,debito,credito,ts:Date.now(),por:S.email||''});note('Movimento registado.')}catch(err){}});
+let cxArm=null;
+$('folhaBox').addEventListener('click',async e=>{const t=e.target;
+  if(t.dataset.delMov&&S.admin){if(cxArm!==t){cxArm=t;t.classList.add('arm');t.textContent='Confirmar';return}await remove('movimentos',t.dataset.delMov);cxArm=null;return}
+  if(t.id==='cxDel'&&S.admin){if(cxArm!==t){cxArm=t;t.textContent='Confirmar: apagar folha e movimentos';t.classList.add('pri');return}
+    const fid=S.folha;try{await removeMany('movimentos',S.mov.filter(m=>m.folha===fid).map(m=>m.id));await remove('folhas',fid);note('Folha de caixa apagada.')}catch(err){}cxArm=null;return}
+  if(t.id==='cxXls'||t.id==='cxPdf'){const f=S.folhas.find(x=>x.id===S.folha);if(!f)return;const nome=folhaNome(f),ms=movsOf(f.id);
+    const sd=ms.reduce((s,m)=>s+(+m.debito||0),0),sc=ms.reduce((s,m)=>s+(+m.credito||0),0),saldo=ms.length?ms[ms.length-1].saldo:0;
+    if(t.id==='cxXls'){exportX(`folha-caixa-${slug(nome)}-${hojeISO()}.xlsx`,[[brandTitle()],['Folha de caixa — '+nome],['Exportado em '+hojePT()],[],
+      ['Data','Descrição','Débito (saída)','Crédito (entrada)','Total em caixa'],...ms.map(m=>[dPT(m.data),m.descricao,m.debito||'',m.credito||'',m.saldo]),['','Totais',sd,sc,saldo]]);return}
+    try{const {d,y}=await pdfStart('Folha de caixa — '+nome);
+      d.autoTable({...TBL,startY:y,head:[['Data','Descrição','Débito (saída)','Crédito (entrada)','Total em caixa']],
+        body:ms.map(m=>[dPT(m.data),m.descricao,m.debito?eur(m.debito):'',m.credito?eur(m.credito):'',eur(m.saldo)]),
+        foot:[['','Totais',eur(sd),eur(sc),eur(saldo)]],footStyles:{fillColor:[235,240,236],textColor:20,fontStyle:'bold'},
+        columnStyles:{0:{cellWidth:22},2:{halign:'right',cellWidth:28},3:{halign:'right',cellWidth:30},4:{halign:'right',cellWidth:30}}});
+      pdfSave(d,`folha-caixa-${slug(nome)}-${hojeISO()}.pdf`)}catch(err){note('Não foi possível criar o PDF: '+(err.message||err),1)}}});
+
+/* ---------- pagamento em dinheiro (todos) ---------- */
+const hojeISO=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+$('cData').value=hojeISO();
+$('formCash').addEventListener('submit',async e=>{e.preventDefault();
+  const data=$('cData').value,descricao=$('cDesc').value.trim().replace(/\s+/g,' '),valor=Math.round(parseFloat($('cVal').value)*100)/100;
+  if(!data||!descricao||!(valor>0))return note('Indique a data, a descrição e um valor maior que zero.',1);
+  const id='d'+hash(data+'|'+valor+'|'+norm(descricao)+'|'+Date.now()+Math.random());
+  try{await save('pagamentos',id,{data,descricao,valor,tipo:'dinheiro',ref:'censos',seccoes:[],elementoIds:[],nomes:[],registadoPor:S.email||'',importado:hojeISO()});
+    note(`Pagamento em dinheiro de ${eur(valor)} registado. Atribua agora a secção e o escuteiro na listagem.`);$('cDesc').value='';$('cVal').value='';$('cDesc').focus()}catch(err){}});
+
 /* ---------- apagar / reorganizar (administrador) ---------- */
 $('delSec').innerHTML+=SECS.map(s=>`<option value="${s.k}">Só ${s.n}</option>`).join('');
 let delPending=null;
@@ -329,6 +453,7 @@ $('filePay').addEventListener('change',async ev=>{const file=ev.target.files[0];
       if(seen.has(id)||S.pay.some(p=>p.id===id)){dup++;continue}seen.add(id);
       batch.push({id,data,descricao,valor:Math.round(valor*100)/100,ref:'censos',seccoes:[],elementoIds:[],nomes:[],importado:new Date().toISOString().slice(0,10)});add++}
     if(batch.length)await saveMany('pagamentos',batch);
+    try{await setDoc(doc(fdb,'config','estado'),{ultimaListagem:hojeISO(),ultimaListagemPor:S.email||''},{merge:true})}catch(e){}
     note(`${add} pagamentos acrescentados`+(dup?`, ${dup} repetidos ignorados`:'')+(neg?`, ${neg} débitos ignorados`:'')+'.');
   }catch(err){console.error(err);note('Não foi possível ler o ficheiro: '+err.message,1)}});
 
@@ -340,14 +465,14 @@ function renderPay(){
   $('payStats').innerHTML=`<div class="card stat"><b>${eur(tot)}</b><span>${S.pay.length} pagamentos recebidos</span></div>
    <div class="card stat"><b>${free.length}</b><span>por atribuir (${eur(free.reduce((t,p)=>t+p.valor,0))})</span></div>
    <div class="card stat"><b>${Object.keys(pm).length} / ${S.el.length}</b><span>elementos com censos pagos</span></div>`;
-  const rows=list.filter(p=>(!f||(f==='livre')===(done(p)<slots(p)))&&(!q||norm(p.descricao+' '+namesOf(p).join(' ')+' '+p.valor+' '+dPT(p.data)).includes(q)));
+  const rows=list.filter(p=>(!f||(f==='dinheiro'?p.tipo==='dinheiro':f==='banco'?p.tipo!=='dinheiro':(f==='livre')===(done(p)<slots(p))))&&(!q||norm(p.descricao+' '+namesOf(p).join(' ')+' '+p.valor+' '+dPT(p.data)).includes(q)));
   const byName=(a,b)=>a.nome.localeCompare(b.nome,'pt');
   $('tPay').innerHTML=rows.length?rows.map(p=>{const n=slots(p),I=ids(p),Sc=secsOf(p);
     const secSel=i=>`<select data-f="seccao" data-i="${i}" aria-label="Secção ${i+1}"><option value="">—</option>${SECS.map(s=>`<option value="${s.k}"${Sc[i]===s.k?' selected':''}>${s.k}</option>`).join('')}</select>`;
     const elSel=i=>{const sc=Sc[i]||'';const els=S.el.filter(e=>!sc||e.seccao===sc).sort(byName);
       return `<select data-f="elementoId" data-i="${i}" aria-label="Escuteiro ${i+1}"><option value="">— escolher${n>1?' '+(i+1)+'.º':''} —</option>${els.map(e=>`<option value="${e.id}"${I[i]===e.id?' selected':''}>${esc(e.nome)}${sc?'':' ('+e.seccao+')'}</option>`).join('')}</select>`};
     const r=[...Array(n).keys()],d=done(p);
-    return `<tr data-id="${p.id}"><td class="nw">${esc(dPT(p.data))}</td><td>${esc(p.descricao)}${n>1?`<div class="status">${n} × ${eur(p.valor/n)}</div>`:''}</td><td class="num"><b>${eur(p.valor)}</b></td>
+    return `<tr data-id="${p.id}"><td class="nw">${esc(dPT(p.data))}</td><td>${p.tipo==='dinheiro'?'<span class="tag cash">Dinheiro</span> ':''}${esc(p.descricao)}${p.tipo==='dinheiro'&&p.registadoPor?`<div class="status">Registado por ${esc(p.registadoPor)}</div>`:''}${n>1?`<div class="status">${n} × ${eur(p.valor/n)}</div>`:''}</td><td class="num"><b>${eur(p.valor)}</b></td>
     <td><select data-f="ref" aria-label="Referente a">${refOpts(p.ref)}</select></td>
     <td><div class="slots">${r.map(secSel).join('')}</div></td>
     <td><div class="slots">${r.map(elSel).join('')}</div></td>
@@ -392,23 +517,23 @@ async function exportX(name,aoa){if(typeof XLSX==='undefined')return;const wb=XL
 function dl(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
 $('expEl').addEventListener('click',()=>{const pm=paidMap(S.ref);const rn=S.ref==='censos'?'Censos':((S.act.find(a=>a.id===S.ref)||{}).nome||'Atividade');exportX(`elementos-${norm(rn).replace(/[^a-z0-9]+/g,'-')}.xlsx`,[['Nome','Categoria','Secção',rn,'Data pagamento','Valor'],
   ...S.el.filter(e=>!S.sec||e.seccao===S.sec).map(e=>{const p=pm[e.id];return [e.nome,e.categoria,secName(e.seccao),p?'Pago':'Por pagar',p?dPT(p[0].data):'',p?p.reduce((t,x)=>t+x.valor,0):'']})])});
-$('expPay').addEventListener('click',()=>exportX('pagamentos.xlsx',[['Data','Descrição','Valor','Referente a','Secção','Escuteiro'],
-  ...S.pay.slice().sort((a,b)=>a.data.localeCompare(b.data)).map(p=>[dPT(p.data),p.descricao,p.valor,p.ref==='censos'?'Censos':(S.act.find(a=>a.id===p.ref)||{}).nome||'',secsOf(p).filter(Boolean).join(', '),namesOf(p).join(', ')])]));
+$('expPay').addEventListener('click',()=>exportX('pagamentos.xlsx',[['Data','Tipo','Descrição','Valor','Referente a','Secção','Escuteiro'],
+  ...S.pay.slice().sort((a,b)=>a.data.localeCompare(b.data)).map(p=>[dPT(p.data),p.tipo==='dinheiro'?'Dinheiro':'Banco',p.descricao,p.valor,p.ref==='censos'?'Censos':(S.act.find(a=>a.id===p.ref)||{}).nome||'',secsOf(p).filter(Boolean).join(', '),namesOf(p).join(', ')])]));
 
 /* ---------- cópia de segurança ---------- */
-const COLS=['elementos','pagamentos','atividades'],KEY={elementos:'el',pagamentos:'pay',atividades:'act'};
+const COLS=['elementos','pagamentos','atividades','folhas','movimentos'],BASE=['elementos','pagamentos','atividades'],KEY={elementos:'el',pagamentos:'pay',atividades:'act',folhas:'folhas',movimentos:'mov'};
 function showLast(){try{const d=localStorage.getItem('bk997');$('lastBk').textContent=d?'Última cópia guardada neste navegador: '+new Date(d).toLocaleString('pt-PT')+'.':''}catch(e){}}
 showLast();
 $('bkSave').addEventListener('click',async()=>{
   const out={app:'anuidades-997-azueira',versao:1,criado:new Date().toISOString()};for(const c of COLS)out[c]=S[KEY[c]].map(x=>({...x}));
   const stamp=new Date().toISOString().slice(0,16).replace(/[T:]/g,'-');
   try{dl(`backup-anuidades-997-${stamp}.json`,new Blob([JSON.stringify(out,null,1)],{type:'application/json'}));
-    try{localStorage.setItem('bk997',out.criado)}catch(e){}showLast();note(`Cópia guardada: ${out.elementos.length} elementos, ${out.pagamentos.length} pagamentos, ${out.atividades.length} atividades.`)}
+    try{localStorage.setItem('bk997',out.criado)}catch(e){}showLast();note(`Cópia guardada: ${out.elementos.length} elementos, ${out.pagamentos.length} pagamentos, ${out.atividades.length} atividades, ${out.folhas.length} folhas de caixa.`)}
   catch(err){note('Cópia de segurança cancelada.',1)}});
 let pendingRestore=null;
 $('bkFile').addEventListener('change',async ev=>{const file=ev.target.files[0];ev.target.value='';if(!file)return;if(!S.admin)return note('Só o administrador pode restaurar cópias.',1);
-  try{const j=JSON.parse(await file.text());if(j.app!=='anuidades-997-azueira'||!COLS.every(c=>Array.isArray(j[c])))throw new Error('não é uma cópia desta aplicação');
-    for(const c of COLS)j[c]=j[c].filter(x=>x&&typeof x.id==='string'&&/^[\w.~:@+-]{1,200}$/.test(x.id));
+  try{const j=JSON.parse(await file.text());if(j.app!=='anuidades-997-azueira'||!BASE.every(c=>Array.isArray(j[c])))throw new Error('não é uma cópia desta aplicação');
+    for(const c of COLS)if(Array.isArray(j[c]))j[c]=j[c].filter(x=>x&&typeof x.id==='string'&&/^[\w.~:@+-]{1,200}$/.test(x.id));
     pendingRestore=j;const p=$('bkPanel');p.style.display='block';
     p.innerHTML=`<b>Restaurar a cópia de ${esc(new Date(j.criado).toLocaleString('pt-PT'))}?</b><br>Contém ${j.elementos.length} elementos, ${j.pagamentos.length} pagamentos e ${j.atividades.length} atividades. Os dados atuais (${S.el.length} elementos, ${S.pay.length} pagamentos, ${S.act.length} atividades) serão <b>substituídos</b>.
       <div class="row" style="margin:10px 0 0"><button class="pri" id="bkGo">Confirmar restauro</button><button id="bkNo">Cancelar</button></div>`;
@@ -416,9 +541,9 @@ $('bkFile').addEventListener('change',async ev=>{const file=ev.target.files[0];e
 $('bkPanel').addEventListener('click',async e=>{
   if(e.target.id==='bkNo'){pendingRestore=null;$('bkPanel').style.display='none';return}
   if(e.target.id!=='bkGo'||!pendingRestore)return;
-  const j=pendingRestore;pendingRestore=null;const p=$('bkPanel');let n=0;const total=COLS.reduce((t,c)=>t+j[c].length,0);
+  const j=pendingRestore;pendingRestore=null;const p=$('bkPanel');let n=0;const total=COLS.reduce((t,c)=>t+(Array.isArray(j[c])?j[c].length:0),0);
   try{p.textContent=`A restaurar ${total} registos…`;
-    for(const c of COLS){const keep=new Set(j[c].map(x=>x.id));
+    for(const c of COLS){if(!Array.isArray(j[c]))continue;const keep=new Set(j[c].map(x=>x.id));
       await removeMany(c,S[KEY[c]].filter(x=>!keep.has(x.id)).map(x=>x.id));
       await saveMany(c,j[c]);n+=j[c].length}
     p.style.display='none';note(`Restauro concluído: ${n} registos repostos.`)}
@@ -435,7 +560,7 @@ async function inBatches(list,fn){for(let i=0;i<list.length;i+=400){const b=writ
 async function saveMany(c,recs){note('A gravar '+recs.length+' registos…');try{await inBatches(recs,(b,x)=>b.set(doc(fdb,c,x.id),clean(x)))}catch(err){note(failMsg(err),1);throw err}}
 async function removeMany(c,ids){try{await inBatches(ids,(b,id)=>b.delete(doc(fdb,c,id)))}catch(err){note(failMsg(err),1);throw err}}
 function setState(c,docs){S[KEY[c]]=docs;if(c==='atividades')S.act.sort((a,b)=>(a.criado||0)-(b.criado||0));renderAll()}
-function renderAll(){renderEl();renderPay();renderAct()}
+function renderAll(){renderEl();renderPay();renderAct();renderCaixa()}
 renderAll();
 
 /* acessos */
@@ -462,7 +587,7 @@ $('logoFile').addEventListener('change',async ev=>{const f=ev.target.files[0];ev
 $('logoDel').addEventListener('click',async()=>{if(!S.admin)return;try{await setDoc(doc(fdb,'config','marca'),{logo:''},{merge:true});note('Logotipo removido.')}catch(err){note(failMsg(err),1)}});
 
 function lock(msg){document.body.classList.add('locked');if(msg)$('gateMsg').innerHTML=msg}
-function stop(){unsubs.forEach(u=>u());unsubs=[];S.el=[];S.pay=[];S.act=[];renderAll()}
+function stop(){unsubs.forEach(u=>u());unsubs=[];S.el=[];S.pay=[];S.act=[];S.folhas=[];S.mov=[];$('ultLista').hidden=true;renderAll()}
 async function start(user){
   stop();S.admin=false;document.body.classList.remove('admin');
   try{await getDoc(doc(fdb,'config','admin'));S.admin=true;document.body.classList.add('admin')}catch(e){}
@@ -472,13 +597,15 @@ async function start(user){
     else $('status').textContent='Erro ao ler os dados: '+err.message};
   for(const c of COLS)unsubs.push(onSnapshot(collection(fdb,c),snap=>{setState(c,snap.docs.map(d=>({...d.data(),id:d.id})));
     if(!snap.metadata.fromCache){pending.delete(c);if(!pending.size)$('status').textContent='Dados guardados no Firebase e atualizados em tempo real.'}},onErr));
+  unsubs.push(onSnapshot(doc(fdb,'config','estado'),d=>{const e=d.exists()?d.data():{};const u=$('ultLista');
+    u.innerHTML=e.ultimaListagem?`Última listagem de movimentos bancários introduzida em <b>${esc(dPT(e.ultimaListagem))}</b>.`:'Ainda não foi introduzida nenhuma listagem de movimentos bancários.';u.hidden=false},()=>{}));
   unsubs.push(onSnapshot(doc(fdb,'config','acesso'),d=>{acEmails=(d.exists()&&d.data().emails)||[];renderAc()},onErr));
 }
 
 if(!configured){lock('Falta colar a configuração do Firebase no ficheiro index.html (passo 5 do guia).');$('btnLogin').hidden=true;$('status').textContent=''}
 else{
   const app=initializeApp(firebaseConfig);auth=getAuth(app);fdb=initializeFirestore(app,{ignoreUndefinedProperties:true});
-  onSnapshot(doc(fdb,'config','marca'),d=>{const m=d.exists()?d.data():{};showLogo(m.logo||'');showHead(m.titulo||'',m.subtitulo||'')},()=>{});
+  onSnapshot(doc(fdb,'config','marca'),d=>{const m=d.exists()?d.data():{};S.brand=m;showLogo(m.logo||'');showHead(m.titulo||'',m.subtitulo||'')},()=>{});
   const prov=new GoogleAuthProvider();prov.setCustomParameters({prompt:'select_account'});
   $('btnLogin').addEventListener('click',async()=>{try{await signInWithPopup(auth,prov)}catch(err){
     if(['auth/popup-blocked','auth/operation-not-supported-in-this-environment'].includes(err.code))await signInWithRedirect(auth,prov);
@@ -487,7 +614,7 @@ else{
     if(!user){stop();lock('Entre com a conta Google que o administrador autorizou.');$('who').innerHTML='';$('status').textContent='';return}
     document.body.classList.remove('locked');
     $('who').innerHTML=`<span class="role" id="role">…</span><span>${esc(user.email)}</span><button id="btnOut">Sair</button>`;$('btnOut').onclick=()=>signOut(auth);
-    $('status').textContent='A carregar os dados…';start(user)});
+    S.email=user.email||'';$('status').textContent='A carregar os dados…';start(user)});
 }
 }
 </script>
